@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Demo Enkripsi AES-GCM + PBKDF2</title>
+<style>
+body { font-family: 'Poppins', sans-serif; background: #f7f9fb; padding: 30px; }
+.container { max-width: 700px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 0 10px #ccc; }
+h2 { text-align: center; color: #003366; }
+textarea, input, button { width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px; border: 1px solid #ccc; }
+button { background: #003366; color: white; cursor: pointer; }
+button:hover { background: #0055aa; }
+pre { background: #eef; padding: 10px; border-radius: 8px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>🔐 Demo Enkripsi & Dekripsi AES-GCM + PBKDF2</h2>
+  
+  <label>Teks Asli:</label>
+  <textarea id="plaintext" placeholder="Masukkan teks..."></textarea>
+  
+  <label>Password:</label>
+  <input type="password" id="password" placeholder="Masukkan password">
+  
+  <button onclick="encryptText()">🔒 Encrypt</button>
+  <button onclick="decryptText()">🔓 Decrypt</button>
+  
+  <h3>Hasil:</h3>
+  <pre id="output"></pre>
+</div>
+
+<script>
+let lastEncrypted = null; // Menyimpan hasil enkripsi terakhir
+
+async function getKey(password, salt) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encryptText() {
+  const enc = new TextEncoder();
+  const plaintext = document.getElementById('plaintext').value;
+  const password = document.getElementById('password').value;
+  const output = document.getElementById('output');
+
+  if (!plaintext || !password) {
+    output.textContent = "⚠️ Masukkan teks dan password terlebih dahulu.";
+    return;
+  }
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await getKey(password, salt);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plaintext));
+
+  lastEncrypted = {
+    salt: btoa(String.fromCharCode(...salt)),
+    iv: btoa(String.fromCharCode(...iv)),
+    data: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
+  };
+
+  output.textContent = "✅ Enkripsi berhasil!\n\n" + JSON.stringify(lastEncrypted, null, 2);
+}
+
+async function decryptText() {
+  const dec = new TextDecoder();
+  const password = document.getElementById('password').value;
+  const output = document.getElementById('output');
+
+  if (!lastEncrypted) {
+    output.textContent = "⚠️ Belum ada data terenkripsi untuk didekripsi.";
+    return;
+  }
+
+  const salt = Uint8Array.from(atob(lastEncrypted.salt), c => c.charCodeAt(0));
+  const iv = Uint8Array.from(atob(lastEncrypted.iv), c => c.charCodeAt(0));
+  const data = Uint8Array.from(atob(lastEncrypted.data), c => c.charCodeAt(0));
+  const key = await getKey(password, salt);
+
+  try {
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+    output.textContent = "✅ Dekripsi berhasil!\n\nHasil:\n" + dec.decode(decrypted);
+  } catch {
+    output.textContent = "❌ Password salah atau data rusak.";
+  }
+}
+</script>
+</body>
+</html>
